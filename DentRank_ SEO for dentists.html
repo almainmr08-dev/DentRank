@@ -1,0 +1,78 @@
+<title>DentRank: SEO for dentists</title>
+<meta name="claude:search" content="DentRank is an SEO helper for dental clinics. Enter a clinic name, city and treatments to get blog topic ideas and editable article drafts. A simple SEO content writer for dentists.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef6f5;--card:#fff;--ink:#0d2b33;--mute:#527078;--acc:#0b7a75;--on:#fff;--line:#c8dfdc;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0c1d22;--card:#132a31;--ink:#e6f4f2;--mute:#93b2b5;--acc:#5fd3c6;--on:#06201f;--line:#27464d;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0c1d22;--card:#132a31;--ink:#e6f4f2;--mute:#93b2b5;--acc:#5fd3c6;--on:#06201f;--line:#27464d;color-scheme:dark}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Bricolage Grotesque',system-ui,sans-serif}
+main{max-width:720px;margin:auto;padding:28px 16px}
+h1{font-size:clamp(2rem,7vw,3.2rem);line-height:1.05;margin:0 0 8px;font-weight:800}
+p{color:var(--mute);margin:0 0 16px}
+label{display:block;font-weight:600;margin-bottom:10px}
+input,textarea{width:100%;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px}
+textarea{min-height:420px;resize:vertical}
+button{font:600 1rem inherit;font-family:inherit;background:var(--acc);color:var(--on);border:0;border-radius:99px;padding:10px 20px;cursor:pointer}
+button:disabled{opacity:.5}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.t{display:flex;gap:12px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:12px 0}
+.t small{display:block;color:var(--mute)}
+h2{margin:28px 0 8px}
+#msg{margin:14px 0;min-height:1.5em}
+</style>
+<main>
+<h1>Get your clinic found by patients</h1>
+<p>Topic ideas and blog drafts for dental clinics.</p>
+<label>Clinic name<input id="n" placeholder="Smile Care Dental"></label>
+<label>City or area<input id="c" placeholder="Pune, Kothrud"></label>
+<label>Main treatments<input id="s" placeholder="Root canal, implants, braces"></label>
+<button id="go">Find topics</button>
+<p id="msg" role="status"></p>
+<div id="list"></div>
+<section id="out" hidden>
+<h2 id="h"></h2>
+<p>Have a dentist check every medical claim before publishing.</p>
+<textarea id="art" aria-label="Article draft"></textarea>
+<p></p><button id="copy">Copy article</button>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id),KEY='dentrank';
+let ai=null,topics=[],busy=false;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({n:$('n').value,c:$('c').value,s:$('s').value,topics,h:$('h').textContent,art:$('art').value}))}catch(e){}};
+function draw(){
+  $('list').replaceChildren(...topics.map(t=>{
+    const row=document.createElement('div'),info=document.createElement('div'),k=document.createElement('small'),b=document.createElement('button');
+    row.className='t';info.textContent=t.title;k.textContent='Search phrase: '+t.keyword;info.append(k);
+    b.textContent='Write';b.disabled=busy;b.onclick=()=>write(t);row.append(info,b);return row;
+  }));
+}
+const clinic=()=>`Clinic: ${$('n').value||'a dental clinic'}. Location: ${$('c').value}. Treatments: ${$('s').value}.`;
+async function run(text,fn){
+  if(!ai){$('msg').textContent='AI is not available in this view. Open the published page while signed in to Claude.';return}
+  busy=true;$('go').disabled=true;draw();$('msg').textContent=text;
+  try{await fn();$('msg').textContent=''}catch(e){$('msg').textContent='That did not finish. Wait a moment and try again.'}
+  busy=false;$('go').disabled=false;draw();save();
+}
+$('go').onclick=()=>{
+  if(!$('c').value.trim()||!$('s').value.trim()){$('msg').textContent='Add your city and treatments first.';return}
+  run('Finding topics…',async()=>{
+    const r=await ai.json(`${clinic()} Suggest 8 local SEO blog topics that patients would search for. Do not invent search volumes. Reply only with a JSON array of {"title":string,"keyword":string}.`);
+    if(!Array.isArray(r))throw 0;topics=r;
+  });
+};
+function write(t){
+  run('Writing your draft…',async()=>{
+    $('out').hidden=false;$('h').textContent=t.title;$('art').value='';
+    await ai(`${clinic()} Write a 600-word blog article titled "${t.title}" targeting "${t.keyword}". Plain language, short headings, a short FAQ, then a meta description. Do not invent prices, statistics, awards, reviews or guarantees.`,{onText:({text})=>$('art').value=text,cache:false});
+  });
+  $('out').scrollIntoView();
+}
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('art').value);$('copy').textContent='Copied'}catch(e){$('art').select();$('copy').textContent='Selected, now copy it'}setTimeout(()=>$('copy').textContent='Copy article',2000)};
+$('art').oninput=save;
+try{const d=JSON.parse(localStorage.getItem(KEY));if(d){for(const k of ['n','c','s','art'])$(k).value=d[k]||'';topics=d.topics||[];$('h').textContent=d.h||'';$('out').hidden=!d.art;draw()}}catch(e){}
+(async()=>{ai=await window.claude?.use('sample')})();
+</script>
